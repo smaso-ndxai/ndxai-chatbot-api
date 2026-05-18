@@ -32,7 +32,7 @@ client = OpenAI(
 
 # Rate limiting simple
 rate_limit_data = defaultdict(list)
-RATE_LIMIT = 20  # màxim 15 peticions
+RATE_LIMIT = 40  # màxim 15 peticions
 RATE_WINDOW = timedelta(minutes=30)  # per minut
 
 
