@@ -205,7 +205,7 @@ async def root():
     return {
         "message": "NdxAI ChatBot API",
         "version": "1.0.0",
-        "model": "gpt-4o-mini",
+        "model": "gpt-5-mini",
         "endpoints": {
             "health": "/api/health",
             "chat": "/api/chat"
