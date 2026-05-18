@@ -119,7 +119,7 @@ async def health_check():
     return {
         "status": "ok",
         "timestamp": datetime.now().isoformat(),
-        "model": "gpt-4o-mini"
+        "model": "gpt-5-mini"
     }
 
 
@@ -167,7 +167,7 @@ async def chat(request: Request, chat_request: ChatRequest):
         
         # Crida a l'API d'OpenAI amb GPT-4o-mini
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model="gpt-5-mini",
             messages=messages_with_system,
             max_tokens=500,
             temperature=0.7,
