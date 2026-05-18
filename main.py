@@ -119,7 +119,7 @@ async def health_check():
     return {
         "status": "ok",
         "timestamp": datetime.now().isoformat(),
-        "model": "gpt-5-mini"
+        "model": "gpt-4o-mini"
     }
 
 
@@ -167,7 +167,7 @@ async def chat(request: Request, chat_request: ChatRequest):
         
         # Crida a l'API d'OpenAI amb GPT-4o-mini
         response = client.chat.completions.create(
-            model="gpt-5-mini",
+            model="gpt-4o-mini",
             messages=messages_with_system,
             max_tokens=500,
             temperature=0.7,
@@ -205,7 +205,7 @@ async def root():
     return {
         "message": "NdxAI ChatBot API",
         "version": "1.0.0",
-        "model": "gpt-5-mini",
+        "model": "gpt-4o-mini",
         "endpoints": {
             "health": "/api/health",
             "chat": "/api/chat"
