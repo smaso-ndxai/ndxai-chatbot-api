@@ -157,8 +157,8 @@ Desenvolupem assistents i agents virtuals per a webs, apps, consultes d'informac
 5. Analítica avançada:
 Convertim les dades de l'empresa en avantatge competitiu mitjançant IA i machine learning: previsió de vendes, optimització d'inventaris, segmentació de clients i preus dinàmics.
 
-6. Automatització intel·ligent:
-Automatitzem processos repetitius i administratius per reduir errors i alliberar temps per a tasques de més valor.
+6. Optimització energètica:
+Desenvolupem sistemes d'optimització energètica amb IA i control predictiu (MPC) per a climatització industrial (HVAC/UTA), fred industrial i equips d'alt consum, desplaçant consums a hores vall (tarifes 3.0TD/6.1TD) i reduint pics de potència sense perdre confort.
 
 Equip multidisciplinari:
 Cobrim el projecte de principi a fi (anàlisi de negoci, ciència i enginyeria de dades, desenvolupament full stack amb IoT, arquitectura cloud i ciberseguretat), liderat pels cofundadors Sergi Masó, Iker Reina, Gil Prat, Mariona Forcada i Carlo Manzo.
