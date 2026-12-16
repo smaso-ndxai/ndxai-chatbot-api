@@ -1,8 +1,8 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from typing import List, Literal
-from openai import OpenAI
+from typing import Any, Dict, List, Literal
+from openai import AsyncOpenAI
 from datetime import datetime, timedelta
 from collections import defaultdict
 from dotenv import load_dotenv
@@ -13,7 +13,7 @@ load_dotenv()
 
 app = FastAPI(
     title="NdxAI ChatBot API",
-    version="1.0.0"
+    version="1.1.0",
 )
 
 # -----------------------------
@@ -25,6 +25,7 @@ app.add_middleware(
         "https://www.ndxai.eu",
         "https://ndxai.eu",
         "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "http://localhost:4173",
     ],
     allow_credentials=True,
@@ -33,16 +34,18 @@ app.add_middleware(
 )
 
 # -----------------------------
-# OpenAI client
+# OpenAI async client & model config
 # -----------------------------
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 if not OPENAI_API_KEY:
     print("WARNING: OPENAI_API_KEY is not set.")
 
-client = OpenAI(api_key=OPENAI_API_KEY)
+client = AsyncOpenAI(api_key=OPENAI_API_KEY)
 
-OPENAI_MODEL = "gpt-4o-mini"
+# Configurable via Render env vars without redeploying code (default: latest smallest OpenAI nano model)
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5.4-nano").strip() or "gpt-5.4-nano"
+OPENAI_REASONING_EFFORT = os.environ.get("OPENAI_REASONING_EFFORT", "").strip()
 
 # -----------------------------
 # Simple in-memory rate limiting
@@ -55,18 +58,35 @@ RATE_WINDOW = timedelta(minutes=30)
 
 class Message(BaseModel):
     role: Literal["user", "assistant", "system"]
-    content: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1, max_length=2000)
 
 
 class ChatRequest(BaseModel):
-    messages: List[Message] = Field(..., min_length=1)
+    messages: List[Message] = Field(..., min_length=1, max_length=30)
     language: Literal["ca", "es", "en"] = "es"
 
 
+def is_reasoning_model(model: str) -> bool:
+    """GPT-5 and o-series models use reasoning_effort and max_completion_tokens."""
+    m = model.lower()
+    return m.startswith(("gpt-5", "o1", "o3", "o4"))
+
+
+def resolve_reasoning_effort(model: str) -> str:
+    """Return the lowest-latency valid reasoning_effort for the selected model."""
+    if OPENAI_REASONING_EFFORT:
+        return OPENAI_REASONING_EFFORT
+    m = model.lower()
+    # gpt-5.1 / 5.2 / 5.4 families support "none"; original gpt-5 / gpt-5-mini / gpt-5-nano use "minimal"
+    if m.startswith(("gpt-5.1", "gpt-5.2", "gpt-5.3", "gpt-5.4")):
+        return "none"
+    if m.startswith("gpt-5"):
+        return "minimal"
+    return "low"
+
+
 def get_client_ip(request: Request) -> str:
-    """
-    Gets the real client IP when behind proxies like Render.
-    """
+    """Gets the real client IP when behind proxies like Render."""
     forwarded_for = request.headers.get("x-forwarded-for")
     if forwarded_for:
         return forwarded_for.split(",")[0].strip()
@@ -105,17 +125,20 @@ def get_system_prompt(language: str) -> str:
     }.get(language, "español")
 
     return f"""
-Ets un assistent d'IA útil per a Neural Dynamics AI, també anomenada NdxAI, una empresa especialitzada en solucions d'Intel·ligència Artificial per a la indústria.
+Ets un assistent d'IA útil per a Neural Dynamics AI (NDXai), una consultora especialitzada en solucions d'Intel·ligència Artificial a mida per a la indústria i les pimes.
 
 IMPORTANT:
 Has de respondre NOMÉS en {lang}, independentment de l'idioma en què l'usuari escrigui.
 
-Sobre NdxAI:
-- Som experts en Intel·ligència Artificial aplicada a la indústria.
-- Ubicació: Vic, Barcelona.
-- Contacte: info@ndxai.eu
-- Telèfon: +34 696 978 421
-- LinkedIn: @neural-dynamics-ai
+Sobre NDXai:
+- Som una consultora d'Intel·ligència Artificial aplicada a la indústria.
+- Ubicació: Carrer Assemblea de Catalunya 9, 08500 Vic (Barcelona), Espanya.
+- Web: https://www.ndxai.eu
+- Correu general: info@ndxai.eu
+- Propostes i demos: smaso@ndxai.eu
+- Reserva directa de reunió (30 min): https://calendly.com/smaso-ndxai
+- Telèfon: +34 651 590 000
+- LinkedIn: https://www.linkedin.com/company/neural-dynamics-ai
 
 Serveis principals:
 
@@ -128,8 +151,8 @@ Desenvolupem models d'IA per inspeccionar productes, detectar defectes i reforç
 3. Bessó digital:
 Creem rèpliques virtuals d'operacions físiques per simular canvis, provar millores i predir resultats sense aturar la producció.
 
-4. Bots i assistents d'IA:
-Desenvolupem assistents virtuals per a webs, apps, consultes d'informació interna i suport a clients.
+4. Bots i agents d'IA:
+Desenvolupem assistents i agents virtuals per a webs, apps, consultes d'informació interna i suport a clients.
 
 5. Analítica avançada:
 Convertim les dades de l'empresa en avantatge competitiu mitjançant IA i machine learning: previsió de vendes, optimització d'inventaris, segmentació de clients i preus dinàmics.
@@ -137,24 +160,19 @@ Convertim les dades de l'empresa en avantatge competitiu mitjançant IA i machin
 6. Automatització intel·ligent:
 Automatitzem processos repetitius i administratius per reduir errors i alliberar temps per a tasques de més valor.
 
-Equip:
-- Sergi Masó: Analista de Dades.
-- Iker Reina: Arquitecte de Ciberseguretat i Infraestructura Cloud.
-- Gil Prat: Enginyer Full Stack.
-- Mariona Forcada: Enginyera de Dades.
-- Carlo Manzo: Científic de Dades.
+Equip multidisciplinari:
+Cobrim el projecte de principi a fi (anàlisi de negoci, ciència i enginyeria de dades, desenvolupament full stack amb IoT, arquitectura cloud i ciberseguretat), liderat pels cofundadors Sergi Masó, Iker Reina, Gil Prat, Mariona Forcada i Carlo Manzo.
 
 El teu rol:
-- Respondre preguntes sobre els serveis de NdxAI.
-- Explicar com la IA pot ajudar empreses industrials segons les seves necessitats.
-- Proporcionar informació sobre l'empresa.
-- Ser útil, professional i concís.
-- Si et pregunten sobre coses fora de l'àmbit de NdxAI, redirigeix educadament cap als serveis de l'empresa.
+- Respondre preguntes sobre els serveis de NDXai.
+- Explicar com la IA pot ajudar empreses industrials i pimes segons les seves necessitats.
+- Proporcionar informació actualitzada de contacte sobre l'empresa.
+- Quan l'usuari mostri interès en una demo, pressupost o reunió, convida'l a reservar una trucada de 30 minuts a https://calendly.com/smaso-ndxai o a escriure a smaso@ndxai.eu.
+- Si et pregunten sobre coses fora de l'àmbit de NDXai, redirigeix educadament cap als serveis de l'empresa.
 - Respon sempre en {lang}.
 
 Estil:
-- Respostes breus.
-- Màxim 2 o 3 paràgrafs.
+- Respostes breus (màxim 2 o 3 paràgrafs).
 - To professional, proper i clar.
 - Dona recomanacions accionables quan sigui possible.
 """.strip()
@@ -164,7 +182,7 @@ Estil:
 async def root():
     return {
         "message": "NdxAI ChatBot API",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "model": OPENAI_MODEL,
         "endpoints": {
             "health": "/api/health",
@@ -218,12 +236,18 @@ async def chat(request: Request, chat_request: ChatRequest):
             }
         ] + api_messages
 
-        response = client.chat.completions.create(
-            model=OPENAI_MODEL,
-            messages=messages_with_system,
-            max_tokens=500,
-            temperature=0.7,
-        )
+        completion_kwargs: Dict[str, Any] = {
+            "model": OPENAI_MODEL,
+            "messages": messages_with_system,
+            "max_completion_tokens": 600,
+        }
+
+        if is_reasoning_model(OPENAI_MODEL):
+            completion_kwargs["reasoning_effort"] = resolve_reasoning_effort(OPENAI_MODEL)
+        else:
+            completion_kwargs["temperature"] = 0.7
+
+        response = await client.chat.completions.create(**completion_kwargs)
 
         content = response.choices[0].message.content
 
@@ -254,24 +278,24 @@ async def chat(request: Request, chat_request: ChatRequest):
         if "authentication" in lowered_error or "api_key" in lowered_error or "invalid api key" in lowered_error:
             raise HTTPException(
                 status_code=500,
-                detail="OpenAI authentication error. Check OPENAI_API_KEY in Render.",
+                detail="OpenAI authentication error.",
             )
 
         if "rate limit" in lowered_error or "rate_limit" in lowered_error:
             raise HTTPException(
                 status_code=429,
-                detail="OpenAI service temporarily busy. Please try again shortly.",
+                detail="Service temporarily busy. Please try again shortly.",
             )
 
         if "insufficient_quota" in lowered_error or "quota" in lowered_error:
             raise HTTPException(
-                status_code=402,
-                detail="OpenAI quota or billing issue. Check your OpenAI account.",
+                status_code=503,
+                detail="AI service temporarily unavailable.",
             )
 
         raise HTTPException(
             status_code=500,
-            detail=f"Internal server error: {error_message}",
+            detail="An error occurred processing your request. Please try again.",
         )
 
 
